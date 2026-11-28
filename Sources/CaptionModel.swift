@@ -80,6 +80,12 @@ final class CaptionModel {
 
     private let limit = 100
 
+    /// 애플 번역과 AI 의역의 게임·밈 용어를 바로잡습니다.
+    @ObservationIgnored
+    private let glossary = Glossary(
+        contentsOf: Bundle.main.url(forResource: "glossary", withExtension: "json")
+    )
+
     func add(_ text: String, speaker: String? = nil, requestID: String? = nil) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -107,7 +113,7 @@ final class CaptionModel {
 
     func setRefined(_ id: UUID, text: String, seconds: Double) {
         update(id) {
-            $0.refined = text
+            $0.refined = corrected(text, for: $0)
             $0.refinedSeconds = seconds
         }
         if let done = captions.first(where: { $0.id == id }) {
@@ -127,7 +133,7 @@ final class CaptionModel {
             do {
                 let response = try await session.translate(text)
                 update(id) {
-                    $0.translated = response.targetText
+                    $0.translated = corrected(response.targetText, for: $0)
                     $0.failure = nil
                     $0.seconds = Date().timeIntervalSince(start)
                 }
@@ -154,6 +160,14 @@ final class CaptionModel {
             continuation.yield(caption.id)
         }
         return stream
+    }
+
+    private func corrected(_ text: String, for caption: Caption) -> String {
+        glossary.fix(
+            source: caption.original,
+            translated: text,
+            toKorean: caption.direction == .chineseToKorean
+        )
     }
 
     private func update(_ id: UUID, _ change: (inout Caption) -> Void) {

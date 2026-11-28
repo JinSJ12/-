@@ -8,6 +8,8 @@ on:
       - "Sources/**"
       - "project.yml"
       - ".github/workflows/build.yml"
+      - "Tests/**"
+      - "android/app/src/main/assets/glossary.json"
 
 permissions:
   contents: read
@@ -18,6 +20,12 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
+
+      # 오래 걸리는 앱 빌드 전에 용어집 보정부터 확인합니다.
+      - name: Test glossary correction
+        run: |
+          swiftc Sources/Glossary.swift Tests/glossary/main.swift -o "$RUNNER_TEMP/glossary-test"
+          "$RUNNER_TEMP/glossary-test" android/app/src/main/assets/glossary.json
 
       - name: Install XcodeGen
         run: brew install xcodegen
