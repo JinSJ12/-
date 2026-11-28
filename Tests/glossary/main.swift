@@ -26,6 +26,9 @@ check("설마 식물이야?", "难道是植物吗？", toKorean: false, "难道�
 check("블러드하운드 조심해", "小心寻血猎犬", toKorean: false, "小心寻血猎犬")
 check("블러드하운드 조심해", "小心血猎犬", toKorean: false, "小心寻血猎犬")
 check("궁극기 있어", "我有终极的", toKorean: false, "我有大招")
+// 정답이 오역의 일부여도 오역을 고치고, 정답만 있으면 그대로
+check("페이크 해체", "假拆除", toKorean: false, "假拆")
+check("페이크 해체", "假拆", toKorean: false, "假拆")
 check("快下包", "빨리 가방 내리기", toKorean: true, "빨리 스파이크 설치")
 check("快下包", "빨리 스파이크 설치", toKorean: true, "빨리 스파이크 설치")
 // 용어가 없는 문장은 바꾸지 않습니다.

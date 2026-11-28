@@ -1,12 +1,13 @@
 import Foundation
 
 /// 번역기가 자주 틀리게 옮기는 게임·밈 용어를 바로잡습니다 (glossary.json).
-/// 안드로이드 앱의 Glossary.kt와 같은 규칙이므로, 한쪽을 바꾸면 다른 쪽도 맞춰 주세요.
+/// 안드로이드 앱의 Glossary.kt와 결과가 같도록, 규칙을 바꾸면 다른 쪽도 맞춰 주세요.
 ///
 /// 번역문에 알려진 오역이 있고 원문에 그 용어가 실제로 있을 때만 정답으로 바꿉니다.
 /// 정상 번역이 망가지지 않도록 다음 조건을 둡니다.
 /// - 한 글자짜리 원문 용어와 오역은 쓰지 않습니다. 다른 말의 일부에 걸리기 쉽습니다.
-/// - 이미 정답으로 옮긴 부분은 건드리지 않고, 바꾼 결과를 다시 바꾸지 않습니다.
+/// - 긴 표현부터 처리합니다. 이미 정답으로 옮긴 부분은 건드리지 않되, 더 긴 오역의
+///   일부이면 오역을 고칩니다. 바꾼 결과는 다시 바꾸지 않습니다.
 /// - 영문 용어는 단어 전체가 같을 때만 인정합니다.
 struct Glossary: Sendable {
     private struct Item: Decodable {
@@ -30,6 +31,11 @@ struct Glossary: Sendable {
     private struct Fix {
         let wrong: String
         let correct: String
+    }
+
+    private struct Step {
+        let term: String
+        let replacement: String?
     }
 
     private static let firstPlaceholder: UInt32 = 0xE000 // 사용자 정의 영역
@@ -90,14 +96,21 @@ struct Glossary: Sendable {
             }
         }
 
+        // 지킬 정답(replacement 없음)과 바꿀 오역을 한 목록에 넣고 긴 것부터 처리합니다.
+        // 길이가 같으면 앞에 둔 정답이 먼저입니다. 그래서 정답이 오역의 일부이면
+        // 오역을 고치고, 오역이 정답의 일부이면 정답을 지킵니다.
         var seen = Set<String>()
-        let corrects = fixes.map(\.correct).filter { seen.insert($0).inserted }
-        for correct in longestFirst(corrects, by: { $0 }) {
-            // 정답은 글자 그대로 찾아 보호합니다.
-            hold(literalRanges(of: correct, in: text))
-        }
-        for fix in longestFirst(fixes, by: { $0.wrong }) {
-            hold(ranges(of: fix.wrong, in: text), as: fix.correct)
+        let keeps = fixes.map(\.correct)
+            .filter { seen.insert($0).inserted }
+            .map { Step(term: $0, replacement: nil) }
+        let steps = keeps + fixes.map { Step(term: $0.wrong, replacement: $0.correct) }
+        for step in longestFirst(steps, by: { $0.term }) {
+            if let replacement = step.replacement {
+                hold(ranges(of: step.term, in: text), as: replacement)
+            } else {
+                // 정답은 글자 그대로 찾습니다.
+                hold(literalRanges(of: step.term, in: text))
+            }
         }
 
         var result = String.UnicodeScalarView()
