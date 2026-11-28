@@ -74,6 +74,7 @@ private const val KEY_GPU_TRYING = "aiGpuTrying"
  */
 class Paraphraser(
     private val context: Context,
+    private val glossary: Glossary,
     private val onStatus: () -> Unit,
     private val onResult: (Caption) -> Unit,
 ) {
@@ -312,7 +313,8 @@ class Paraphraser(
         // 길이를 기본 번역과 비교하는 것은 다듬기 방식에만 합니다.
         // 직접 번역하는 모델은 기본 번역보다 나은 긴 문장을 낼 수 있습니다.
         val reference = if (model.style == AiStyle.POLISH) draft else null
-        val result = clean(raw, caption.original, reference, caption.direction) ?: return
+        val cleaned = clean(raw, caption.original, reference, caption.direction) ?: return
+        val result = glossary.fix(caption.original, cleaned, caption.direction)
         val seconds = (System.currentTimeMillis() - started) / 1000f
         main.post {
             if (current != ticket) return@post

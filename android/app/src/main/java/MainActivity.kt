@@ -37,7 +37,8 @@ private val SAMPLES = listOf(
 
 class MainActivity : Activity() {
     private val captions = mutableListOf<Caption>()
-    private val translator = DeviceTranslator()
+    private val glossary by lazy { Glossary.load(applicationContext) }
+    private val translator by lazy { DeviceTranslator(glossary) }
     private lateinit var client: CaptionClient
     private lateinit var paraphraser: Paraphraser
     private lateinit var aiStatusView: TextView
@@ -82,6 +83,7 @@ class MainActivity : Activity() {
         client = CaptionClient(onCaption = ::receive, onStatus = { if (::list.isInitialized) render() })
         paraphraser = Paraphraser(
             applicationContext,
+            glossary,
             onStatus = { if (!isDestroyed) render() },
             onResult = { caption ->
                 if (!isDestroyed) {

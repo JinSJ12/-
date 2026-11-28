@@ -62,7 +62,7 @@ fun speakerColor(speaker: String): Int {
 }
 
 /** ML Kit 기기 내 번역. 언어 모델은 처음 한 번 내려받습니다. */
-class DeviceTranslator {
+class DeviceTranslator(private val glossary: Glossary) {
     private val translators = mutableMapOf<Direction, Translator>()
 
     private fun translator(direction: Direction): Translator =
@@ -91,7 +91,7 @@ class DeviceTranslator {
         translator.downloadModelIfNeeded(DownloadConditions.Builder().build())
             .onSuccessTask { _ -> translator.translate(caption.original) }
             .addOnSuccessListener { text ->
-                caption.translated = text
+                caption.translated = glossary.fix(caption.original, text, caption.direction)
                 caption.translatedSeconds = (System.currentTimeMillis() - started) / 1000f
                 caption.failure = null
                 onDone(caption)
