@@ -8,6 +8,7 @@ import Foundation
 /// - 한 글자짜리 원문 용어와 오역은 쓰지 않습니다. 다른 말의 일부에 걸리기 쉽습니다.
 /// - 긴 표현부터 처리합니다. 이미 정답으로 옮긴 부분은 건드리지 않되, 더 긴 오역의
 ///   일부이면 오역을 고칩니다. 바꾼 결과는 다시 바꾸지 않습니다.
+/// - 어떤 항목의 정답과 완전히 같은 말은 오역으로 보지 않습니다.
 /// - 영문 용어는 단어 전체가 같을 때만 인정합니다.
 struct Glossary: Sendable {
     private struct Item: Decodable {
@@ -72,13 +73,17 @@ struct Glossary: Sendable {
     /// toKorean: 중국어 → 한국어 번역이면 true
     func fix(source: String, translated: String, toKorean: Bool) -> String {
         let original = source as NSString
+        // 어떤 항목의 정답인 말 전체
+        let allCorrect = Set(entries.map { toKorean ? $0.ko : $0.zh })
         let fixes = entries.flatMap { entry -> [Fix] in
             let sourceTerms = toKorean ? entry.zhTerms : entry.koTerms
             guard sourceTerms.contains(where: { !ranges(of: $0, in: original).isEmpty })
             else { return [] }
             let correct = toKorean ? entry.ko : entry.zh
             let wrongs = toKorean ? entry.wrongKo : entry.wrongZh
-            return wrongs.filter { $0 != correct }.map { Fix(wrong: $0, correct: correct) }
+            // 다른 항목의 정답과 완전히 같은 말은 오역으로 보지 않습니다. 자신의 정답도 포함됩니다.
+            return wrongs.filter { !allCorrect.contains($0) }
+                .map { Fix(wrong: $0, correct: correct) }
         }
         if fixes.isEmpty { return translated }
 
