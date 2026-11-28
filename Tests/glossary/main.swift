@@ -29,6 +29,9 @@ check("궁극기 있어", "我有终极的", toKorean: false, "我有大招")
 // 정답이 오역의 일부여도 오역을 고치고, 정답만 있으면 그대로
 check("페이크 해체", "假拆除", toKorean: false, "假拆")
 check("페이크 해체", "假拆", toKorean: false, "假拆")
+// 다른 항목의 정답인 말은 바꾸지 않습니다.
+check("부활", "复活", toKorean: false, "复活")
+check("小型护盾电池", "소전", toKorean: true, "소전")
 check("快下包", "빨리 가방 내리기", toKorean: true, "빨리 스파이크 설치")
 check("快下包", "빨리 스파이크 설치", toKorean: true, "빨리 스파이크 설치")
 // 용어가 없는 문장은 바꾸지 않습니다.
