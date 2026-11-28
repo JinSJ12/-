@@ -11,6 +11,7 @@ import org.json.JSONObject
  * 정상 번역이 망가지지 않도록 다음 조건을 둡니다.
  * - 한 글자짜리 원문 용어와 오역은 쓰지 않습니다. 다른 말의 일부에 걸리기 쉽습니다.
  * - 이미 정답으로 옮긴 부분은 건드리지 않고, 바꾼 결과를 다시 바꾸지 않습니다.
+ * - 어떤 항목의 정답과 완전히 같은 말은 오역으로 보지 않습니다.
  * - 영문 용어는 단어 전체가 같을 때만 인정합니다.
  */
 class Glossary private constructor(private val entries: List<Entry>) {
@@ -28,14 +29,20 @@ class Glossary private constructor(private val entries: List<Entry>) {
     /** replacement가 null이면 find를 그대로 지키고, 아니면 replacement로 바꿉니다. */
     private class Step(val find: String, val replacement: String?)
 
+    // 어떤 항목의 정답인 말 전체
+    private val correctKo = entries.map { it.ko }.toSet()
+    private val correctZh = entries.map { it.zh }.toSet()
+
     fun fix(source: String, translated: String, direction: Direction): String {
         val toKorean = direction == Direction.ZH_KO
+        val allCorrect = if (toKorean) correctKo else correctZh
         val fixes = entries.flatMap { entry ->
             val sourceTerms = if (toKorean) entry.zhTerms else entry.koTerms
             val correct = if (toKorean) entry.ko else entry.zh
             val wrongs = if (toKorean) entry.wrongKo else entry.wrongZh
             if (sourceTerms.none { pattern(it).containsMatchIn(source) }) emptyList()
-            else wrongs.filter { it != correct }.map { Fix(it, correct) }
+            // 다른 항목의 정답과 완전히 같은 말은 오역으로 보지 않습니다. 자신의 정답도 포함됩니다.
+            else wrongs.filter { it !in allCorrect }.map { Fix(it, correct) }
         }
         if (fixes.isEmpty()) return translated
 
