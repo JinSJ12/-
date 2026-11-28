@@ -25,6 +25,9 @@ class Glossary private constructor(private val entries: List<Entry>) {
 
     private class Fix(val wrong: String, val correct: String)
 
+    /** replacement가 null이면 find를 그대로 지키고, 아니면 replacement로 바꿉니다. */
+    private class Step(val find: String, val replacement: String?)
+
     fun fix(source: String, translated: String, direction: Direction): String {
         val toKorean = direction == Direction.ZH_KO
         val fixes = entries.flatMap { entry ->
@@ -43,12 +46,22 @@ class Glossary private constructor(private val entries: List<Entry>) {
             return (FIRST_PLACEHOLDER + held.size - 1).toChar().toString()
         }
 
+        // 정답 보호와 오역 교정을 한 목록에서 긴 것부터 처리합니다. 길이가 같으면 보호가 먼저입니다.
+        // 그래야 정답을 포함한 긴 오역(假拆除)은 고치고, 오역을 포함한 긴 정답(传送点)은 지킵니다.
+        val steps = fixes.map { it.correct }.distinct().map { Step(it, null) } +
+            fixes.map { Step(it.wrong, it.correct) }
+        val ordered = steps.sortedWith(
+            compareByDescending<Step> { it.find.length }.thenBy { it.replacement != null }
+        )
+
         var text = translated
-        fixes.map { it.correct }.distinct().sortedByDescending { it.length }.forEach { correct ->
-            text = Regex(Regex.escape(correct)).replace(text) { hold(it.value) }
-        }
-        fixes.sortedByDescending { it.wrong.length }.forEach { fix ->
-            text = pattern(fix.wrong).replace(text) { hold(fix.correct) }
+        ordered.forEach { step ->
+            val replacement = step.replacement
+            text = if (replacement == null) {
+                Regex(Regex.escape(step.find)).replace(text) { hold(it.value) }
+            } else {
+                pattern(step.find).replace(text) { hold(replacement) }
+            }
         }
         return buildString {
             text.forEach { char ->
