@@ -18,6 +18,8 @@ struct ContentView: View {
     @AppStorage("preferApple") private var prefersApple = false
     @AppStorage("serverAddress") private var serverAddress = ""
     @AppStorage("serverPassword") private var serverPassword = ""
+    /// 서브컴(방)에서 온 자막 중 읽고 싶은 언어. 직접 입력한 문장은 이 설정과 상관없이 늘 보입니다.
+    @AppStorage("preferredLanguage") private var preferredLanguage = AppLanguage.ko
     @Environment(\.scenePhase) private var scenePhase
 
     private let samples = [
@@ -35,7 +37,7 @@ struct ContentView: View {
         ZStack {
             if isFocusMode {
                 FocusCaptionView(
-                    captions: model.captions,
+                    captions: visibleCaptions,
                     status: client.status,
                     isConnected: client.isConnected,
                     close: { setFocusMode(false) }
@@ -48,6 +50,7 @@ struct ContentView: View {
             ConnectionSettings(
                 address: $serverAddress,
                 password: $serverPassword,
+                preferredLanguage: $preferredLanguage,
                 connect: connect,
                 disconnect: { client.disconnect() }
             )
@@ -160,7 +163,8 @@ struct ContentView: View {
     private var header: some View {
         HStack {
             VStack(alignment: .leading) {
-                Text("중국어 ↔ 한국어").font(.headline)
+                Text("한국어·중국어·영어 통역").font(.headline)
+                Text("읽는 언어: \(preferredLanguage.displayName)").font(.caption).foregroundStyle(.secondary)
                 Text(languageStatus).font(.caption).foregroundStyle(.secondary)
                 Text(client.status)
                     .font(.caption)
@@ -195,11 +199,30 @@ struct ContentView: View {
 
     private func connect() {
         guard !serverAddress.isEmpty, !serverPassword.isEmpty else { return }
-        client.connect(address: serverAddress, password: serverPassword) { text, speaker, requestID in
-            // 서버에서 이름 없이 온 문장이 방금 번역 결과라면, 되돌아온 것으로 보고 무시합니다.
-            // 직접 입력한 문장은 이 경로를 지나지 않아 그대로 번역합니다.
-            if speaker == nil, model.isRecentTranslation(text) { return }
-            model.add(text, speaker: speaker, requestID: requestID)
+        client.connect(
+            address: serverAddress, password: serverPassword,
+            onCaption: { text, speaker, requestID in
+                // 서버에서 이름 없이 온 문장이 방금 번역 결과라면, 되돌아온 것으로 보고 무시합니다.
+                // 직접 입력한 문장은 이 경로를 지나지 않아 그대로 번역합니다.
+                if speaker == nil, model.isRecentTranslation(text) { return }
+                model.add(text, speaker: speaker, requestID: requestID)
+            },
+            onTranslation: { original, translated, speaker, direction in
+                // 다른 번역 기기가 맡은 방향이거나, 영어가 낀 조합처럼 서버가 직접 번역해
+                // 방에 알린 문장입니다. 이 기기가 번역한 게 아니므로 그대로 보여줍니다.
+                model.addTranslated(
+                    original: original, translated: translated, speaker: speaker, direction: direction
+                )
+            }
+        )
+    }
+
+    /// 자막 보기와 기본 화면에 공통으로 보여줄 목록. 이 기기가 직접 번역한 문장(직접 입력,
+    /// 예문, 이 기기가 맡은 방향)은 늘 보이고, 다른 기기나 서버가 이미 번역해 보낸 문장만
+    /// 읽고 싶은 언어로 거릅니다.
+    private var visibleCaptions: [Caption] {
+        model.captions.filter {
+            !$0.isPassiveTranslation || $0.target == nil || $0.target == preferredLanguage
         }
     }
 
@@ -207,7 +230,7 @@ struct ContentView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
-                    ForEach(model.captions) { caption in
+                    ForEach(visibleCaptions) { caption in
                         CaptionRow(caption: caption).id(caption.id)
                     }
                 }
@@ -216,8 +239,8 @@ struct ContentView: View {
             .scrollDismissesKeyboard(.interactively)
             // 자막 보기에서 돌아오면 최신 자막부터 보여줍니다.
             .onAppear { scrollToBottom(proxy) }
-            .onChange(of: model.captions.last?.id) { scrollToBottom(proxy) }
-            .onChange(of: model.captions.last?.best) { scrollToBottom(proxy) }
+            .onChange(of: visibleCaptions.last?.id) { scrollToBottom(proxy) }
+            .onChange(of: visibleCaptions.last?.best) { scrollToBottom(proxy) }
         }
     }
 
@@ -250,7 +273,7 @@ struct ContentView: View {
     }
 
     private func scrollToBottom(_ proxy: ScrollViewProxy) {
-        guard let id = model.captions.last?.id else { return }
+        guard let id = visibleCaptions.last?.id else { return }
         withAnimation { proxy.scrollTo(id, anchor: .bottom) }
     }
 
@@ -294,7 +317,7 @@ struct CaptionRow: View {
                 Text(best)
                     .font(.system(size: 28, weight: .bold))
                 // 중국어 번역문은 디스코드 채팅에 붙여 넣을 수 있게 복사 버튼을 둡니다.
-                if caption.direction == .koreanToChinese {
+                if caption.target == .zh {
                     Button {
                         UIPasteboard.general.string = best
                     } label: {
@@ -332,6 +355,7 @@ func speakerColor(_ speaker: String) -> Color {
 struct ConnectionSettings: View {
     @Binding var address: String
     @Binding var password: String
+    @Binding var preferredLanguage: AppLanguage
     let connect: @MainActor () -> Void
     let disconnect: @MainActor () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -345,6 +369,15 @@ struct ConnectionSettings: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     SecureField("앱 비밀번호", text: $password)
+                }
+                Section {
+                    Picker("읽고 싶은 언어", selection: $preferredLanguage) {
+                        ForEach(AppLanguage.allCases) { language in
+                            Text(language.displayName).tag(language)
+                        }
+                    }
+                } footer: {
+                    Text("서브컴(방)에서 온 자막 중 이 언어로 번역된 것만 보여줍니다. 직접 입력한 문장은 항상 보입니다.")
                 }
                 Button("연결") {
                     connect()

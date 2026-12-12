@@ -31,11 +31,23 @@ final class CaptionClient {
         let speaker: String?
         let text: String?
         let message: String?
+        /// "translation" 메시지의 원문 (영어가 낀 조합 등 다른 기기·서버가 번역한 문장)
+        let original: String?
+        /// "translation" 메시지의 번역 방향, 예: "ko-zh"
+        let direction: String?
     }
 
     typealias CaptionHandler = @MainActor (_ text: String, _ speaker: String?, _ requestID: String?) -> Void
+    /// 다른 번역 기기나 서버가 이미 번역해서 방에 알린 문장을 받습니다.
+    typealias TranslationHandler = @MainActor (
+        _ original: String, _ translated: String, _ speaker: String?, _ direction: String?
+    ) -> Void
 
-    func connect(address: String, password: String, onCaption: @escaping CaptionHandler) {
+    func connect(
+        address: String, password: String,
+        onCaption: @escaping CaptionHandler,
+        onTranslation: @escaping TranslationHandler
+    ) {
         disconnect()
 
         var host = address.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -49,7 +61,7 @@ final class CaptionClient {
         request.setValue(password, forHTTPHeaderField: "X-App-Password")
         request.timeoutInterval = 40
 
-        loop = Task { await run(request, onCaption) }
+        loop = Task { await run(request, onCaption, onTranslation) }
     }
 
     func disconnect() {
@@ -85,7 +97,9 @@ final class CaptionClient {
         socket.send(.string(json)) { _ in }
     }
 
-    private func run(_ request: URLRequest, _ onCaption: CaptionHandler) async {
+    private func run(
+        _ request: URLRequest, _ onCaption: CaptionHandler, _ onTranslation: TranslationHandler
+    ) async {
         while !Task.isCancelled {
             status = "서브컴에 연결 중"
             let current = URLSession.shared.webSocketTask(with: request)
@@ -106,6 +120,12 @@ final class CaptionClient {
                         status = "서브컴에 연결됨"
                     case "caption":
                         if let text = message.text { onCaption(text, message.speaker, message.id) }
+                    case "translation":
+                        // 이 기기가 맡지 않은 방향(다른 번역 기기가 답함)이거나 영어가 낀
+                        // 조합처럼 서버가 직접 번역해 방에 알린 문장입니다.
+                        if let original = message.original, let text = message.text {
+                            onTranslation(original, text, message.speaker, message.direction)
+                        }
                     case "error":
                         // 비밀번호 오류 등은 다시 시도하지 않습니다.
                         isConnected = false
