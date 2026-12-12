@@ -285,6 +285,8 @@ class Paraphraser(
                 prompt = when (caption.direction) {
                     Direction.ZH_KO -> "원문: ${caption.original}\n초벌: $draft"
                     Direction.KO_ZH -> "原文：${caption.original}\n初稿：$draft"
+                    // AI 의역은 한중만 지원합니다(enqueue 쪽에서 걸러 둠). 도달하지 않습니다.
+                    else -> "원문: ${caption.original}\n초벌: $draft"
                 }
             }
             AiStyle.TRANSLATION_ONLY -> {
@@ -333,6 +335,8 @@ class Paraphraser(
         val tone = when (direction) {
             Direction.ZH_KO -> "使用韩国朋友之间聊天的自然口语，用非敬语。"
             Direction.KO_ZH -> "使用中国朋友之间聊天的自然口语（简体中文），语法要完整，不要漏掉“在”等词。"
+            // Hy-MT2는 한중 전용 모델입니다(enqueue 쪽에서 걸러 둠). 도달하지 않습니다.
+            else -> "使用自然的口语，不要增加或删减意思。"
         }
         val tasks = listOf(
             "这是游戏语音聊天中的一句话。",
@@ -347,8 +351,11 @@ class Paraphraser(
         return "【待翻译文本】\n$source\n【翻译任务】\n$numbered"
     }
 
-    /** 초벌 번역의 말투만 고치게 하는 지시 (아이폰 앱과 같은 방식) */
-    private fun polishInstructions(direction: Direction) = when (direction) {
+    /**
+     * 초벌 번역의 말투만 고치게 하는 지시 (아이폰 앱과 같은 방식). AI 의역은 한중만
+     * 지원하므로(enqueue 쪽에서 걸러 둠) else는 도달하지 않습니다.
+     */
+    private fun polishInstructions(direction: Direction): String = when (direction) {
         Direction.ZH_KO ->
             "너는 번역문의 말투를 고치는 교정기야. 초벌 번역을 친구끼리 쓰는 반말로만 고쳐.\n" +
                 "뜻은 절대 더하거나 빼지 마. 고칠 것이 없으면 초벌을 그대로 출력해.\n" +
@@ -364,9 +371,10 @@ class Paraphraser(
                 "例）\n原文：지금 어디에 계세요?\n初稿：您现在在哪里？\n答：你现在在哪儿呢？\n" +
                 "例）\n原文：적이 뒤에 있어요.\n初稿：敌人在后面。\n答：敌人在后面呢。\n" +
                 "例）\n原文：저를 좀 도와주실 수 있어요?\n初稿：您能帮我一下吗？\n答：能帮我一下不？"
+        else -> "你是译文润色器。只把初稿改成自然的口语，不要增加或删减意思。只输出一行。"
     }
 
-    private fun translateInstructions(direction: Direction) = when (direction) {
+    private fun translateInstructions(direction: Direction): String = when (direction) {
         Direction.ZH_KO ->
             "너는 게임 음성 채팅 통역사야. 중국어 문장을 자연스러운 반말 한국어로 번역해.\n" +
                 "뜻은 원문과 똑같아야 해. 내용을 더하거나 빼거나 바꾸지 마. 질문은 질문으로, 명령은 명령으로 옮겨.\n" +
@@ -381,6 +389,7 @@ class Paraphraser(
                 "例）나 뒤에 있어 → 我在后面呢\n" +
                 "例）내 목소리 들려? → 听得到我说话吗？\n" +
                 "例）걔 못 봤어 → 我没看到他"
+        else -> "너는 통역사야. 뜻을 그대로 살려 자연스럽게 번역해. 번역문 한 줄만 출력해."
     }
 
     /** 모델 출력에서 번역문만 남깁니다. 결과가 이상하면 null. */
@@ -404,6 +413,8 @@ class Paraphraser(
         val valid = when (direction) {
             Direction.ZH_KO -> hasHangul && !hasHan
             Direction.KO_ZH -> hasHan && !hasHangul
+            // AI 의역은 한중만 지원합니다(enqueue 쪽에서 걸러 둠). 도달하지 않습니다.
+            else -> true
         }
         return if (valid) result else null
     }

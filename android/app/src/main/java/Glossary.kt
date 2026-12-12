@@ -34,6 +34,8 @@ class Glossary private constructor(private val entries: List<Entry>) {
     private val correctZh = entries.map { it.zh }.toSet()
 
     fun fix(source: String, translated: String, direction: Direction): String {
+        // 용어집은 한중 항목만 있어, 영어가 낀 방향에는 적용하지 않습니다.
+        if (direction != Direction.ZH_KO && direction != Direction.KO_ZH) return translated
         val toKorean = direction == Direction.ZH_KO
         val allCorrect = if (toKorean) correctKo else correctZh
         val fixes = entries.flatMap { entry ->

@@ -24,6 +24,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.google.mlkit.nl.translate.TranslateLanguage
 
 private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -32,8 +33,16 @@ private val GRAY = Color.rgb(160, 160, 165)
 
 private val SAMPLES = listOf(
     "右边有敌人", "等一下，我马上过去", "快来帮我",
-    "잠깐만, 바로 갈게", "오른쪽 조심해", "撤退！撤退！", "打得不错",
+    "잠깐만, 바로 갈게", "오른쪽 조심해", "撤退！撤退！", "打得不错", "nice shot",
 )
+
+/** "읽고 싶은 언어"로 고를 수 있는 세 언어 (ML Kit의 언어 코드). */
+private val READ_LANGUAGES = listOf(
+    TranslateLanguage.KOREAN to "한국어",
+    TranslateLanguage.CHINESE to "중국어",
+    TranslateLanguage.ENGLISH to "영어",
+)
+private const val DEFAULT_READ_LANGUAGE = TranslateLanguage.CHINESE // 예전 "한국어→중국어 전담" 역할을 기본값으로 유지
 
 class MainActivity : Activity() {
     private val captions = mutableListOf<Caption>()
@@ -55,6 +64,7 @@ class MainActivity : Activity() {
     private lateinit var list: LinearLayout
     private lateinit var listScroll: ScrollView
     private lateinit var samples: View
+    private lateinit var readLanguageButton: Button
 
     // 자막 보기 화면
     private lateinit var focusScreen: FrameLayout
@@ -73,6 +83,11 @@ class MainActivity : Activity() {
     private var showsOriginal: Boolean
         get() = settings.getBoolean("focusShowsOriginal", false)
         set(value) = settings.edit().putBoolean("focusShowsOriginal", value).apply()
+
+    /** 직접 입력하거나 예시를 누를 때 번역해 줄 언어 (ko/zh/en). 서브컴이 맡기는 한↔중 작업에는 안 씁니다. */
+    private var readLanguage: String
+        get() = settings.getString("readLanguage", DEFAULT_READ_LANGUAGE) ?: DEFAULT_READ_LANGUAGE
+        set(value) = settings.edit().putString("readLanguage", value).apply()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -221,7 +236,7 @@ class MainActivity : Activity() {
     private fun add(text: String, speaker: String? = null, requestId: String? = null) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        val caption = Caption(trimmed, speaker, requestId)
+        val caption = Caption(trimmed, speaker, requestId, readLanguage)
         captions.add(caption)
         while (captions.size > LIMIT) captions.removeAt(0)
         render()
@@ -234,8 +249,9 @@ class MainActivity : Activity() {
             // 본 PC로 전달하는 것은 기본 화면에서만 합니다.
             client.send(done, forward = !isFocusMode)
             render()
-            // 의역은 기본 번역이 끝난 뒤(실패해도) 시작합니다.
-            if (done.refined == null) paraphraser.enqueue(done)
+            // AI 의역은 한중만 지원합니다. 기본 번역이 끝난 뒤(실패해도) 시작합니다.
+            val isKoZh = done.direction == Direction.ZH_KO || done.direction == Direction.KO_ZH
+            if (done.refined == null && isKoZh) paraphraser.enqueue(done)
         }
     }
 
@@ -282,7 +298,7 @@ class MainActivity : Activity() {
 
         val header = row()
         val titles = column()
-        titles.addView(label("중국어 ↔ 한국어", 20f, bold = true))
+        titles.addView(label("한국어 · 중국어 · 영어", 20f, bold = true))
         modelStatusView = label("", 13f, GRAY)
         serverStatusView = label("", 13f, GRAY)
         aiStatusView = label("", 13f, GRAY)
@@ -291,6 +307,8 @@ class MainActivity : Activity() {
         titles.addView(aiStatusView)
         header.addView(titles, LinearLayout.LayoutParams(0, WRAP, 1f))
         header.addView(button("연결") { showConnectionDialog() })
+        readLanguageButton = button("") { showReadLanguageDialog() }
+        header.addView(readLanguageButton)
         header.addView(button("AI") { showAiDialog() })
         header.addView(button("다시 시도") {
             prepareModels()
@@ -313,7 +331,7 @@ class MainActivity : Activity() {
         screen.addView(samples)
 
         val input = EditText(this).apply {
-            hint = "한국어 또는 중국어 입력"
+            hint = "한국어·중국어·영어 입력"
             setTextColor(Color.WHITE)
             setHintTextColor(GRAY)
             inputType = InputType.TYPE_CLASS_TEXT
@@ -401,6 +419,22 @@ class MainActivity : Activity() {
         return screen
     }
 
+    /** 직접 입력하거나 예시를 누를 때 번역해 줄 언어를 고릅니다(서브컴이 맡기는 한↔중 작업은 그대로). */
+    private fun showReadLanguageDialog() {
+        var selected = READ_LANGUAGES.indexOfFirst { it.first == readLanguage }.coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("읽고 싶은 언어")
+            .setSingleChoiceItems(READ_LANGUAGES.map { it.second }.toTypedArray(), selected) { _, which ->
+                selected = which
+            }
+            .setPositiveButton("확인") { _, _ ->
+                readLanguage = READ_LANGUAGES[selected].first
+                render()
+            }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
     private fun showConnectionDialog() {
         val address = EditText(this).apply {
             hint = "서브컴 IP 주소 (예: 192.168.0.10)"
@@ -470,6 +504,8 @@ class MainActivity : Activity() {
     private fun render() {
         modelStatusView.text = modelStatus
         serverStatusView.text = client.status
+        readLanguageButton.text =
+            "읽을 언어: " + (READ_LANGUAGES.firstOrNull { it.first == readLanguage }?.second ?: "중국어")
         serverStatusView.setTextColor(if (client.isConnected) Color.GREEN else Color.rgb(255, 159, 10))
         samples.visibility = if (client.isConnected) View.GONE else View.VISIBLE
         aiStatusView.text = paraphraser.status
@@ -488,9 +524,7 @@ class MainActivity : Activity() {
                 // 비교할 수 있도록, 번역이 둘 다 있으면 하나를 작게 함께 보여줍니다.
                 caption.comparison?.let { item.addView(label(it, 15f, GRAY)) }
                 item.addView(label(best, 28f, bold = true))
-                if (caption.direction == Direction.KO_ZH) {
-                    item.addView(button("중국어 복사") { copy(best) }, WRAP, WRAP)
-                }
+                item.addView(button("번역 복사") { copy(best) }, WRAP, WRAP)
                 val refinedSeconds = caption.refinedSeconds
                 val timing =
                     if (refinedSeconds != null) String.format("AI 의역 %.1f초", refinedSeconds)
