@@ -1,5 +1,7 @@
 # 자막번역 (아이폰 자막 앱)
 
+> **이 저장소는 보관(archived)되었습니다.** 최신 코드는 [JinSJ12/caption-translator](https://github.com/JinSJ12/caption-translator)의 `ios-app/` 폴더에서 계속 관리됩니다.
+
 한국어·중국어·영어가 오가는 통화 내용을 아이폰 안에서 번역해 크게 보여주는 앱입니다.
 iOS 18 이상이 필요합니다. 서브컴의 자막 서버에 연결하면 통화 내용이 자동으로 표시됩니다.
 
